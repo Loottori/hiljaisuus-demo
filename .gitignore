@@ -1,0 +1,12 @@
+# Virtuaaliympäristö: kirjastot asennetaan requirements.txt:n avulla
+.venv/
+
+# Pythonin välimuistitiedostot
+__pycache__/
+*.pyc
+
+# Editorin omat asetukset
+.vscode/
+
+# Salaisuudet (ei tällä hetkellä käytössä, mutta varmuuden vuoksi)
+.streamlit/secrets.toml
