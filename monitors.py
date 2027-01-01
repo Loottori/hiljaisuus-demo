@@ -30,7 +30,12 @@ RELEVANT_RULES = {
     "C": ["Eräajo puuttuu"],
     "D": ["Ei tilauksia", "Poikkeuksellinen hiljaisuus",
           "Jono jumissa", "Testitilaus epäonnistui"],
+    "E": ["Ei tilauksia", "Poikkeuksellinen hiljaisuus", "Heartbeat puuttuu",
+          "Jono jumissa", "Testitilaus epäonnistui"],
 }
+
+# Järjestelmät, jotka lähettävät heartbeatia: (sarake datassa, nimi hälytyksessä)
+HEARTBEATS = [("edi_heartbeat", "EDI"), ("wms_heartbeat", "Tuotannonohjaus")]
 
 
 def make_alert(times, monitor, rule, messages):
@@ -100,12 +105,14 @@ def batch_rule(runs, days):
 
 
 def heartbeat_rule(df):
-    """Sääntö 3: Heartbeat puuttuu."""
-    silence = minutes_since_last(df["edi_heartbeat"])
-    hit = silence == HEARTBEAT_LIMIT_MIN
-    times = df.index[hit]
-    return make_alert(times, "älykäs", "Heartbeat puuttuu",
-                      [f"EDI-heartbeat puuttunut {HEARTBEAT_LIMIT_MIN} min"] * len(times))
+    """Sääntö 3: Heartbeat puuttuu. Tarkistetaan jokainen järjestelmä erikseen."""
+    found = []
+    for column, system in HEARTBEATS:
+        silence = minutes_since_last(df[column])
+        times = df.index[silence == HEARTBEAT_LIMIT_MIN]
+        found.append(make_alert(times, "älykäs", "Heartbeat puuttuu",
+                                [f"{system}-heartbeat puuttunut {HEARTBEAT_LIMIT_MIN} min"] * len(times)))
+    return pd.concat(found, ignore_index=True)
 
 
 def queue_rule(df):

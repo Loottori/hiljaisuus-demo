@@ -13,12 +13,13 @@ from plotly.subplots import make_subplots
 from baseline import build_baseline, expected_rate
 from monitors import (HEARTBEAT_LIMIT_MIN, QUEUE_AGE_LIMIT_MIN, evaluate,
                       minutes_since_last, run_monitors)
-from scenarios import apply_scenarios, scenario_table
+from scenarios import MORNING_RUSH_HOUR, apply_scenarios, scenario_table
 from simulator import HOLIDAYS, TEST_END, TEST_START, simulate
 
 # Värit: yksi sarjaväri datalle, harmaa odotusarvolle ja naiiville,
 # punainen vain hälytyksille ja vioille.
 BLUE = "#257de0"
+ORANGE = "#f47230"  # toinen sarjaväri: tuotannonohjauksen heartbeat
 GRAY = "#8a8a8a"
 RED = "#ec4647"
 
@@ -31,7 +32,8 @@ def load_data():
     df, runs = apply_scenarios(*simulate())
     alerts = run_monitors(df, runs)
     df["expected"] = expected_rate(df.index, build_baseline(df), HOLIDAYS)
-    df["heartbeat_silence"] = minutes_since_last(df["edi_heartbeat"])
+    df["edi_silence"] = minutes_since_last(df["edi_heartbeat"])
+    df["wms_silence"] = minutes_since_last(df["wms_heartbeat"])
     return df, runs, alerts
 
 
@@ -96,7 +98,8 @@ binned = pd.DataFrame({
     "orders": view["orders"].resample(bin_size).sum(),
     "expected": view["expected"].resample(bin_size).sum(),
     "queue_age": view["queue_age_min"].resample(bin_size).max(),
-    "heartbeat_silence": view["heartbeat_silence"].resample(bin_size).max(),
+    "edi_silence": view["edi_silence"].resample(bin_size).max(),
+    "wms_silence": view["wms_silence"].resample(bin_size).max(),
 })
 view_alerts = alerts[(alerts["time"] >= view_start) & (alerts["time"] < view_end)]
 
@@ -106,7 +109,7 @@ fig = make_subplots(
     subplot_titles=[
         f"Käsitellyt tilaukset / {bin_size}: toteutunut ja odotettu",
         "Jonon vanhimman viestin ikä (min)",
-        "Minuutteja edellisestä EDI-heartbeatista",
+        "Minuutteja edellisestä heartbeatista",
     ],
 )
 
@@ -132,8 +135,10 @@ for monitor, symbol, color, level in [("naiivi", "x", GRAY, 1.12), ("älykäs", 
 fig.add_trace(go.Scatter(x=binned.index, y=binned["queue_age"], name="Jonon ikä",
                          line=dict(color=BLUE, width=2), showlegend=False), row=2, col=1)
 fig.add_hline(y=QUEUE_AGE_LIMIT_MIN, line=dict(color=RED, width=1, dash="dot"), row=2, col=1)
-fig.add_trace(go.Scatter(x=binned.index, y=binned["heartbeat_silence"], name="Heartbeat-tauko",
-                         line=dict(color=BLUE, width=2), showlegend=False), row=3, col=1)
+fig.add_trace(go.Scatter(x=binned.index, y=binned["edi_silence"], name="Heartbeat: EDI",
+                         line=dict(color=BLUE, width=2)), row=3, col=1)
+fig.add_trace(go.Scatter(x=binned.index, y=binned["wms_silence"], name="Heartbeat: tuotannonohjaus",
+                         line=dict(color=ORANGE, width=2)), row=3, col=1)
 fig.add_hline(y=HEARTBEAT_LIMIT_MIN, line=dict(color=RED, width=1, dash="dot"), row=3, col=1)
 
 # Skenaarioiden aikaikkunat varjostettuina
@@ -151,6 +156,21 @@ st.caption(
     "Varjostus = skenaarion aikaikkuna (punainen = vika, harmaa = normaali tilanne). "
     "Pisteviiva = älykkään valvojan hälytysraja. Vie hiiri kuvaajan päälle nähdäksesi arvot."
 )
+
+# Skenaario E: kuinka paljon aikaa korjaamiseen jäi ennen aamun kiirettä
+if choice.startswith("E"):
+    rush = sc["start"].normalize() + pd.Timedelta(hours=MORNING_RUSH_HOUR)
+    for monitor in ["naiivi", "älykäs"]:
+        hits = view_alerts[(view_alerts["monitor"] == monitor) & view_alerts["hit"]]
+        if hits.empty:
+            st.error(f"**{monitor.capitalize()} valvoja:** ei havainnut vikaa. "
+                     f"Vika huomattaisiin vasta, kun aamun keräily alkaa klo {rush:%H:%M}.")
+        else:
+            first = hits["time"].min()
+            margin = rush - first
+            hours, minutes = divmod(int(margin.total_seconds() // 60), 60)
+            st.success(f"**{monitor.capitalize()} valvoja:** hälytti klo {first:%H:%M}. "
+                       f"Korjaamiseen jäi {hours} h {minutes} min ennen aamun kiirettä (klo {rush:%H:%M}).")
 
 # Eräajot näytetään, jos valittu ikkuna osuu yön ajoaikaan
 view_runs = runs[(runs["started"] >= view_start) & (runs["started"] < view_end)]

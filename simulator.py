@@ -64,6 +64,9 @@ def simulate(seed=42):
     edi_rate = np.array(EDI_PER_HOUR)[hour] / 60 * edi_factor
     df["edi_messages"] = rng.poisson(edi_rate)
     df["edi_heartbeat"] = 1
+    
+    # Tuotannonohjausjärjestelmän (WMS) heartbeat: myös se lähettää minuutin välein
+    df["wms_heartbeat"] = 1
 
     # 3) Viestijonon vanhimman viestin ikä minuutteina (normaalisti 0-1)
     df["queue_age_min"] = rng.integers(0, 2, len(df))
