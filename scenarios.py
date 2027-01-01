@@ -39,8 +39,8 @@ SCENARIOS = [
     {
         "id": "D",
         "name": "Elossa mutta jumissa",
-        "description": "Jonon käsittelijä jumittuu: heartbeat kulkee, mutta tilaukset jäävät jonoon.",
-        "start": "2027-01-08 23:00",
+        "description": "Perjantai-iltana jonon käsittelijä jumittuu: heartbeat kulkee, mutta tilaukset jäävät jonoon.",
+        "start": "2027-01-08 21:00",
         "end": "2027-01-09 05:00",
         "is_fault": True,
     },
@@ -110,7 +110,7 @@ if __name__ == "__main__":
     print(f"C: eräajoja ennen {len(normal_runs)}, jälkeen {len(runs)}")
     print(f"   puuttuva ajo: {set(normal_runs['started']) - set(runs['started'])}")
 
-    d = df.loc["2027-01-08 23:00":"2027-01-09 04:59"]
+    d = df.loc["2027-01-08 21:00":"2027-01-09 04:59"]
     print(f"D: käsiteltyjä tilauksia vian aikana: {d['orders'].sum()}")
     print(f"   heartbeatteja vian aikana: {d['edi_heartbeat'].sum()} / {len(d)}")
     print(f"   jonon vanhin viesti pahimmillaan: {d['queue_age_min'].max()} min")
